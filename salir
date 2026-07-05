@@ -1,0 +1,26 @@
+#!/bin/zsh
+
+echo "=== 🧹 Limpiando y Compilando el Proyecto ==="
+npm run clean && npm run build
+
+if [ $? -eq 0 ]; then
+    clear
+    echo "================================================================="
+    echo "📻  ENTORNO DE MONITOREO JS8CALL - TELEGRAM READY"
+    echo "================================================================="
+    echo "📌  Process ID (PID) de esta terminal: $$"
+    echo "🛑  Para apagar el notificador, presioná: Ctrl + C"
+    echo "-----------------------------------------------------------------"
+    echo "💡  Iniciar:"
+    echo ""
+    echo "    SDR, JS8Call y luego pavucontrol"
+    echo "    Ajustar Ganancia del SDR"
+    echo ""
+    echo "=================================================================\n"
+    
+    # Arranca el servidor UDP en primer plano para ver los logs y horas de Temporal en vivo
+    npm start
+else
+    echo "\n❌ Error: La compilación falló. Revisá el código antes de continuar."
+    exit 1
+fi
