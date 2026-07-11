@@ -64,7 +64,7 @@ const sendTelegramMessage = async (text: string): Promise<void> => {
 // HEARTBEAT CADA 15 MINUTOS - Sistema ok
 const QUINCE_MINUTOS = 15 * 60 * 1000;
 setInterval(async () => {
-  const heartbeatMsg = `🟢 *Status Sistema Ok*\n⏰ *Time:* \`${timeLog().replace(' - ', '').trim()}\`\nEl notificador sigue activo y escuchando el waterfall.`;
+  const heartbeatMsg = `🟢 *Status Sistema Ok* 📻\n⏰ *Time:* \`${timeLog().replace(' - ', '').trim()}\`\nEl notificador sigue activo y escuchando el waterfall.`;
   await sendTelegramMessage(heartbeatMsg);
 }, QUINCE_MINUTOS);
 
@@ -117,12 +117,12 @@ server.on('message', async (msg, rinfo) => {
       console.log(`\n📥 ${timeLog()} Mensaje recibido y decodificado de ${from} (SNR: ${snr})`);
 
       // Armamos un mensaje bien estructurado para ver en el celular
-      const telegramAlert = `📻 *JS8Call* New Message Ser:)\n
-👤 *De:* ${from} | 📊 *SNR:* ${snr}
-🎯 *Tone/Offset:* ${offset} | ⏰ *Time:* ${timeLog()}
+      const telegramAlert = `📩 *New Message* - *JS8Call*\n
+👤 *De:* ${from}
+📊 *SNR:* ${snr} | 🎯 *Tone/Offset:* ${offset} | ⏰ *Time:* ${timeLog()}
 
 📝 *Mensaje:*
-\`${text}\``;
+\`${text}\`\n`;
 
       await sendTelegramMessage(telegramAlert);
     }
@@ -140,7 +140,7 @@ server.on('listening', () => {
     `${timeLog()} 📡 Servidor escuchando UDP de JS8Call en ${address.address}:${address.port}`
   );
   console.log(
-    `🚀 Monitoreo activo. Deja este script corriendo.\n\n   Check Ganancia en receptor (38db aprox)`
+    `🚀 Monitoreo activo. Dejar este script corriendo.\n\n   Check Ganancia y entrada audio en JS8Call\n`
   );
 });
 
