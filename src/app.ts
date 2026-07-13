@@ -8,12 +8,16 @@ import { getTimestamp, timeLog } from './helpers/time.js';
 import { sendTelegramMessage } from './helpers/telegram.js';
 import { JS8CallPacket, normalizeMessageText, parseSenderFromText } from './helpers/js8call.js';
 import { hearthbeat } from './helpers/hearthbeat.js';
+import { startPeriodicSender } from './helpers/sender.js';
 import { LOG_FILE_PATH, TELEGRAM_CHAT_ID, TELEGRAM_TOKEN, UDP_PORT } from './config/config.js';
 
 dotenv.config();
 
-// HEARTBEAT - Mensaje status del sistema ok cada 30 minutos.
+// HEARTBEAT - Mensaje status del sistema ok cada 30 minutos vía Telegram.
 hearthbeat();
+// SENDER - Mensaje status del sistema ok vía radio (JS8Call).
+let js8Peer: { address: string; port: number } | null = null;
+let senderStarted = false;
 
 // Unir mensajes largos
 const reassembler = createMessageReassembler<MessageMetadata>(async (sender, message, metadata) => {
@@ -41,8 +45,17 @@ server.on('error', (err) => {
 });
 
 // Escuchar los mensajes entrantes de JS8Call
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 server.on('message', async (msg, rinfo) => {
+  js8Peer = { address: rinfo.address, port: rinfo.port };
+
+  if (!senderStarted) {
+    senderStarted = true;
+    startPeriodicSender(server, () => js8Peer);
+    console.log(
+      `${timeLog()} 🎯 Primer paquete de JS8Call recibido de ${rinfo.address}:${rinfo.port} — sender activado`
+    );
+  }
+
   try {
     // JS8Call suele enviar un espacio o caracteres antes del JSON limpio, limpiamos el string
     const rawData = msg.toString().trim();

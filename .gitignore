@@ -6,3 +6,8 @@ dist/
 *.log
 .vscode/
 .idea/
+
+# Test
+coverage/
+.nyc_output/  
+tmp-coverage-check/

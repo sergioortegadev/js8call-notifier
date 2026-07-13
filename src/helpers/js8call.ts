@@ -27,3 +27,30 @@ export const parseSenderFromText = (text: string, fallback = 'Actividad Waterfal
 export const normalizeMessageText = (text: string): string => {
   return text.replace(/\s+/g, ' ').trim();
 };
+
+export const buildJs8CallPayload = (message: string): string => {
+  return JSON.stringify({
+    type: 'TX.SEND_MESSAGE',
+    value: message,
+    params: {},
+  });
+};
+
+export type speedOp = 0 | 1 | 2 | 4 | 8;
+
+export const buildSetSpeedPayload = (speed: speedOp): string => {
+  // 0 = normal, 1 = fast, 2 = turbo, 4 = slow
+  return JSON.stringify({
+    type: 'MODE.SET_SPEED',
+    value: '',
+    params: { SPEED: speed },
+  });
+};
+
+export const buildGetSpeedPayload = (): string => {
+  return JSON.stringify({
+    type: 'MODE.GET_SPEED',
+    value: '',
+    params: {},
+  });
+};

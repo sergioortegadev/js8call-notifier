@@ -1,6 +1,6 @@
 {
   "name": "js8call-notifier",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Sistema local que envía los mensajes de JS8Call a la api Telegram",
   "main": "src/app.ts",
   "engines": {
@@ -15,7 +15,8 @@
     "lint:fix": "eslint src --ext .ts --fix",
     "format": "prettier --write \"src/**/*.ts\"",
     "type-check": "tsc --noEmit",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --import tsx --test src/**/*.test.ts",
+    "test:coverage": "c8 node --import tsx --test src/**/*.test.ts"
   },
   "keywords": [],
   "author": "sergioortegadev",
@@ -28,11 +29,12 @@
   "devDependencies": {
     "@types/express": "^5.0.6",
     "@types/node": "^26.1.0",
-    "ts-node": "^10.9.2",
     "@typescript-eslint/eslint-plugin": "^8.62.1",
     "@typescript-eslint/parser": "^8.62.1",
+    "c8": "^11.0.0",
     "eslint": "^8.56.0",
     "prettier": "^3.1.1",
+    "ts-node": "^10.9.2",
     "tsx": "^4.22.4",
     "typescript": "^6.0.3"
   }
