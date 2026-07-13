@@ -1,72 +1,36 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable no-console */
 import dgram from 'node:dgram';
+import { appendFile } from 'node:fs/promises';
 import dotenv from 'dotenv';
+import { createMessageReassembler, MessageMetadata } from './helpers/messageAssembler.js';
+import { getTimestamp, timeLog } from './helpers/time.js';
+import { sendTelegramMessage } from './helpers/telegram.js';
+import { JS8CallPacket, normalizeMessageText, parseSenderFromText } from './helpers/js8call.js';
+import { hearthbeat } from './helpers/hearthbeat.js';
+import { LOG_FILE_PATH, TELEGRAM_CHAT_ID, TELEGRAM_TOKEN, UDP_PORT } from './config/config.js';
 
 dotenv.config();
 
-const TELEGRAM_TOKEN = process.env.TELEGRAM_TOKEN;
-const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
-const UDP_PORT = parseInt(process.env.JS8CALL_UDP_PORT || '2242', 10);
+// HEARTBEAT - Mensaje status del sistema ok cada 30 minutos.
+hearthbeat();
 
-if (!TELEGRAM_TOKEN || !TELEGRAM_CHAT_ID) {
-  console.error('❌ Error: Faltan credenciales en el archivo .env');
-  process.exit(1);
-}
+// Unir mensajes largos
+const reassembler = createMessageReassembler<MessageMetadata>(async (sender, message, metadata) => {
+  const timestamp = getTimestamp();
+  const cleanText = normalizeMessageText(message);
+  const snr = metadata?.snr !== undefined ? `${metadata.snr} dB` : 'N/A';
+  const offset = metadata?.offset ? `${metadata.offset} Hz` : 'N/A';
+  const logLine = `${timestamp} | ${sender} | ${snr} | ${cleanText}\n`;
 
-// Interfaz para parsear el JSON que envía JS8Call
-interface JS8CallPacket {
-  type: string;
-  value?: string;
-  params?: {
-    TEXT?: string;
-    DIAL?: number;
-    OFFSET?: number;
-    SNR?: number;
-    FROM?: string;
-    TO?: string;
-    CMD?: string;
-    [key: string]: any;
-  };
-}
+  console.log(`\n📥 ${timeLog()} Mensaje completo recibido de ${sender}`);
+  console.log(`📝 Mensaje: ${cleanText}`);
 
-export const timeLog = (timeZone = 'America/Argentina/Cordoba'): string => {
-  const time = Temporal.Now.zonedDateTimeISO(timeZone)
-    .toPlainTime()
-    .toString({ smallestUnit: 'second' });
-  return `  ${time} - `;
-};
+  await appendFile(LOG_FILE_PATH, logLine, 'utf8');
 
-// Función para enviar el formato de texto a Telegram via HTTPS
-const sendTelegramMessage = async (text: string): Promise<void> => {
-  const url = `https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage`;
-
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: TELEGRAM_CHAT_ID,
-        text: text,
-        parse_mode: 'Markdown',
-      }),
-    });
-
-    if (!response.ok) {
-      const errData = await response.json();
-      console.error(`${timeLog()} ❌ Error de la API de Telegram: ${errData}`);
-    }
-  } catch (error) {
-    console.error(`${timeLog()} ❌ Error de red al conectar con Telegram: ${error}`);
-  }
-};
-
-// HEARTBEAT CADA 15 MINUTOS - Sistema ok
-const QUINCE_MINUTOS = 15 * 60 * 1000;
-setInterval(async () => {
-  const heartbeatMsg = `🟢 *Status Sistema Ok* 📻\n⏰ *Time:* \`${timeLog().replace(' - ', '').trim()}\`\nEl notificador sigue activo y escuchando el waterfall.`;
-  await sendTelegramMessage(heartbeatMsg);
-}, QUINCE_MINUTOS);
+  const telegramAlert = `📩 *New Message* - *JS8Call*\n👤 *De:* ${sender}\n📊 *SNR:* ${snr} | 🎯 *Tone/Offset:* ${offset} | ⏰ *Time:* ${timeLog()}\n\n📝 *Mensaje:*\`${cleanText}\`\n`;
+  await sendTelegramMessage(telegramAlert, TELEGRAM_TOKEN, TELEGRAM_CHAT_ID, timeLog);
+});
 
 // Crear el socket servidor UDP
 const server = dgram.createSocket('udp4');
@@ -100,31 +64,20 @@ server.on('message', async (msg, rinfo) => {
 
       if (!text) return;
 
-      // PARSEO INTELIGENTE DEL INDICATIVO
       let from = packet.params?.FROM || '';
-
-      // Si el campo FROM está vacío, es 'Desconocido' o un string genérico, intentamos extraerlo del texto
       if (!from || from.toUpperCase() === 'DESCONOCIDO') {
-        // Busca patrones tipo "XXXX-X:" o "XU1AAA:" al inicio del mensaje
-        const match = text.match(/^([A-Z0-9a-z-]+):/);
-        if (match && match[1]) {
-          from = match[1]; // Extrae "XXXX-X" de "XXXX-X: MESSAGE"
-        } else {
-          from = 'Actividad Waterfall'; // En lugar de Desconocido, queda más claro el contexto de radio
-        }
+        from = parseSenderFromText(text);
       }
 
-      console.log(`\n📥 ${timeLog()} Mensaje recibido y decodificado de ${from} (SNR: ${snr})`);
+      const cleanText = normalizeMessageText(text);
 
-      // Armamos un mensaje bien estructurado para ver en el celular
-      const telegramAlert = `📩 *New Message* - *JS8Call*\n
-👤 *De:* ${from}
-📊 *SNR:* ${snr} | 🎯 *Tone/Offset:* ${offset} | ⏰ *Time:* ${timeLog()}
+      console.log(`\n📥 ${timeLog()} Fragmento recibido de ${from} (SNR: ${snr})`);
+      console.log(`📝 Fragmento: ${cleanText}`);
 
-📝 *Mensaje:*
-\`${text}\`\n`;
-
-      await sendTelegramMessage(telegramAlert);
+      reassembler.processFragment(from, cleanText, {
+        snr,
+        offset,
+      });
     }
   } catch (e) {
     console.log('  Paquetes ignorados de JS8Call que no son JSON válidos:');
@@ -137,10 +90,10 @@ server.on('message', async (msg, rinfo) => {
 server.on('listening', () => {
   const address = server.address();
   console.log(
-    `${timeLog()} 📡 Servidor escuchando UDP de JS8Call en ${address.address}:${address.port}`
+    `\n${timeLog()} 📡 Servidor escuchando UDP de JS8Call en ${address.address}:${address.port}`
   );
   console.log(
-    `🚀 Monitoreo activo. Dejar este script corriendo.\n\n   Check Ganancia y entrada audio en JS8Call\n`
+    `\n   👀 Monitoreo activo. Dejar este script corriendo 🚀\n\n   Check entrada audio en JS8Call. Ganancia en script de escucha. Rango ppm 76-83\n`
   );
 });
 
