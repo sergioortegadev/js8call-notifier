@@ -1,61 +1,147 @@
 #!/bin/bash
 
-# =============================================================================
-#    📻 ESTACIÓN DE RECEPCIÓN ULTRA-LIVIANA (CLI)
-# =============================================================================
-#      Frecuencia: 462.675 MHz (NFM - Handy Baofeng)
-#      Modulación: Narrow FM (2.7 kHz Audio)
-#      Corrección: 81 PPM | Ganancia: 38 dB
-#
-# =============================================================================
+# =====================================================
+#     📻 ESTACIÓN DE RECEPCIÓN ULTRA-LIVIANA (CLI)
+# =====================================================
 
-# Positional parameters (all optional): GANANCIA FRECUENCIA PPM
-# Usage: ./rtl-escucha-fm.sh "40" "462.675M" "80"
-GANANCIA="${1:-40}"
-FRECUENCIA="${2:-462.675M}"
-PPM="${3:-80}" # <- Ajustar desviación: + tira la freq para abajo, - sube la freq.
+# Parámetros con flags
+GAINRF="30"
+GAINA="15"
+FREQ="462.675M"
+PPM="80" # <- Ajustar desviación: + tira la freq para abajo, - sube la freq.
 AUDIO_BW="2.7k"
 
-echo "==================================================================="
-echo "📡 Iniciando receptor RTL-SDR en segundo plano..."
+
+show_help() {
+cat << EOF
+📻 RTL Escucha FM para JS8Call
+
+Uso:
+    ./rtl-escucha-fm.sh [opciones]
+
+Opciones:
+
+    --gainRF <dB>      Ganancia RF del RTL-SDR.
+                       Default: 30
+
+    --gainA <dB>       Ganancia de Audio, salida.
+                       Default: 15
+
+    --freq <MHz> (con letra de unidad , ej: 'M')
+                       Ej: 138.500M
+                       Default: 462.675M
+
+    --ppm <valor>      Corrección PPM.
+                       Default: 80
+
+    -h, --help         Muestra esta ayuda.
+
+Ejemplos:
+
+    ./rtl-escucha-fm.sh
+    ./rtl-escucha-fm.sh --freq 144.390M
+    ./rtl-escucha-fm.sh --gainA 20
+    ./rtl-escucha-fm.sh --gainRF 35 --freq 462.675M --ppm 81
+
+
+
+Troubleshooting:
+
+      REQUIERE 
+         node +26 (recomendado con 'nvm' -> curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.5/install.sh | bash )
+         npm
+         rtl-sdr
+         SoX: (sudo apt update && sudo apt install sox libsox-fmt-all -y)
+         pavucontrol
+         JS8Call
+
+      Si tenemos node instalado con este comando instala/actualiza las aplicaciones necesarias:
+         sudo apt update && sudo apt install rtl-sdr sox libsox-fmt-all pavucontrol js8call -y
+
+      Si el dongle es detectado como un dispositivo de TV Digital (DVB-T), ejecutar lo siguiente con el dongle conectado. Luego desconectarlo unos segundos y volver a conectarlo:
+      echo "blacklist dvb_usb_rtl28xxu" | sudo tee /etc/modprobe.d/blacklist-rtl.conf
+      sudo rmmod dvb_usb_rtl28xxu 2>/dev/null
+ 
+EOF
+}
+
+if [[ "$1" == "--help" || "$1" == "-h" ]]; then
+    show_help
+    exit 0
+fi
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+
+        --gainRF)
+            [[ -z "$2" ]] && {
+            echo "Falta el valor para --gainRF"
+            exit 1
+            }
+            GAINRF="$2"
+            shift 2
+            ;;
+
+        --gainA)
+            [[ -z "$2" ]] && {
+            echo "Falta el valor para --gainA"
+            exit 1
+            }
+            GAINA="$2"
+            shift 2
+            ;;
+
+        --freq)
+            [[ -z "$2" ]] && {
+            echo "Falta el valor para --freq"
+            exit 1
+            }
+            FREQ="$2"
+            shift 2
+            ;;
+
+        --ppm)
+            [[ -z "$2" ]] && {
+            echo "Falta el valor para --ppm"
+            exit 1
+            }
+            PPM="$2"
+            shift 2
+            ;;
+
+        --help|-h)
+            show_help
+            exit 0
+            ;;
+
+        *)
+            echo "Error: parámetro desconocido '$1'"
+            echo
+            show_help
+            exit 1
+            ;;
+    esac
+done
+
+echo "=============================================================="
+echo "      📻 ESTACIÓN DE RECEPCIÓN ULTRA-LIVIANA (CLI)"
 echo
-echo "🕩 Ganancia ajustada en: $GANANCIA"
-echo "🔧 PPM ajustado en: $PPM"
-echo "📻 Sintonizando en: $FRECUENCIA en modo Narrow FM"
-echo "📌 Desvío de audio limitado a: $AUDIO_BW"
+echo "  📻 Frecuencia: $FREQ - modo Narrow FM"
+echo "  🕩  Ganancia salida de Audio ajustada en: $GAINA"
+echo "  📶 Ganancia RF ajustada en: $GAINRF db"
+echo "  🔧 PPM ajustado en: $PPM"
+echo "       Rango PPM 76 a 83"
+echo "  📌 Desvío de audio limitado a: $AUDIO_BW"
 echo
-echo "🛑 Para detener la escucha, presioná: Ctrl + C"
-echo "==================================================================="
+echo "  🛑 Para detener la escucha, presioná: Ctrl + C"
+echo "=============================================================="
+echo
 echo "💡 Recordá que el audio se enviará al dispositivo por defecto."
 echo "   Asegurate en pavucontrol de rutear la salida de 'play' hacia"
 echo "   la entrada virtual de JS8Call."
-echo "===================================================================\n"
+echo "=============================================================="
 
 # Ejecución del pipeline
-rtl_fm -M fmn -f "$FRECUENCIA" -s 250k -r 48k -p "$PPM" -g "$GANANCIA" -E dc -E offset | \
+rtl_fm -M fmn -f "$FREQ" -s 250k -r 48k -p "$PPM" -g "$GAINRF" -E dc | \
 play -r 48k -t raw -e signed-integer -b 16 -c 1 -V1 - \
-highpass 1450 lowpass 1600 gain -l 18
-
-
-#  Uso por CLI con parametros:
-#    ./rtl-escucha-fm.sh "40" "138.500M" "80"
-#    ./rtl-escucha-fm.sh "45"  <- solo GAN (otros valores por defecto)
-#    ./rtl-escucha-fm.sh "" "462.700M" <- saltear GAN usando cadena vacía, cambiar FRECUENCIA. Incluir al final la M para MHz.
-#
-#      Si da error del dongle por usarlo en ubuntu como DTV ejecutar esto
-#      con el dongle enchufado, luego desdenchufar unos segundos y volver a
-#      enchufar:
-#      echo "blacklist dvb_usb_rtl28xxu" | sudo tee /etc/modprobe.d/blacklist-rtl.conf
-#      sudo rmmod dvb_usb_rtl28xxu 2>/dev/null
-# 
-#      REQUIERE 
-#         node +26
-#         npm
-#         rtl-sdr
-#         SoX: sudo apt update && sudo apt install sox libsox-fmt-all -y
-#         libsox-fmt-all
-#         pavucontrol
-#         JS8Call
-#
-#      Si tenemos node instalado con este comando funciona:
-#            sudo apt update && sudo apt install rtl-sdr sox libsox-fmt-all pavucontrol js8call -y
+highpass 1450 lowpass 1600 gain -l "$GAINA"
